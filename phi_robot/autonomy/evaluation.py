@@ -162,7 +162,7 @@ def mission_metrics(
         },
         "vlm": {
             "call_count": len(calls),
-            "failed_call_count": sum(call["status"] != "succeeded" for call in calls),
+            "failed_call_count": sum(call["status"] == "failed" for call in calls),
             "latency_s_p50": _percentile(latencies, 0.50),
             "latency_s_p95": _percentile(latencies, 0.95),
             "estimated_cost_usd": sum(costs),

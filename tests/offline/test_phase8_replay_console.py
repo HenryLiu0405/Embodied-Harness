@@ -6,6 +6,7 @@ import time
 import unittest
 
 from phi_robot.autonomy.agent_tools import build_agent_skill_dispatcher
+from phi_robot.autonomy.contracts import PlanGraph
 from phi_robot.autonomy.evaluation import export_replay_bundle, mission_metrics
 from phi_robot.autonomy.ledger import SupervisorLedger
 from phi_robot.autonomy.model_gateway import ModelCallLedger, ModelGateway, ReplayProvider
@@ -52,6 +53,29 @@ class Phase8ReplayTests(unittest.TestCase):
         self.model_ledger.close()
         self.supervisor_ledger.close()
         self.tmp.cleanup()
+
+    def test_running_model_call_is_not_a_failure(self):
+        mission_id = self.supervisor_ledger.create_mission(
+            robot_id="robot-01", request_id="live-metrics", graph=PlanGraph.from_dict(_plan_graph())
+        )
+        revision = self.supervisor_ledger.active_revision(mission_id)
+        self.model_ledger.begin(
+            call_id="live-call", provider="replay", model="offline", task="create_plan",
+            prompt_version="1", prompt_sha256="0" * 64, observation=_observation(),
+            plan_revision_id=revision.plan_revision_id,
+        )
+
+        def vlm_metrics():
+            return mission_metrics(
+                self.supervisor_ledger, mission_id, model_ledger=self.model_ledger
+            )["vlm"]
+
+        running = vlm_metrics()
+        self.assertEqual(running["call_count"], 1)
+        self.assertEqual(running["failed_call_count"], 0)
+        self.assertIsNone(running["latency_s_p50"])
+        self.model_ledger.finish("live-call", status="failed")
+        self.assertEqual(vlm_metrics()["failed_call_count"], 1)
 
     def test_replay_links_decisions_actions_and_hashes_without_sensitive_payloads(self):
         records = {
